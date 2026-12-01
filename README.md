@@ -20,7 +20,7 @@ ResourceTrack is a local-first inventory and asset management application for th
 | Area | Technology |
 |---|---|
 | Frontend | React 19, JavaScript, Vite 8, Tailwind CSS 4, `qrcode` 1.5.4 |
-| Backend | Java 25, Spring Boot 3.5, Spring Security, Maven |
+| Backend | Java 25, Spring Boot 4.2, Spring Security, Maven |
 | Authentication | Signed JWT access tokens, BCrypt password hashing |
 | Database | PostgreSQL 18, Flyway migrations |
 | Tests | JUnit, Spring MockMvc, H2 test database, Oxlint |

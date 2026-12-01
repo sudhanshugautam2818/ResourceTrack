@@ -1,7 +1,7 @@
 package com.resourcetrack;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.resourcetrack.asset.AssetService;
 import com.resourcetrack.auth.AuthDtos.AuthResponse;
 import com.resourcetrack.auth.AuthDtos.LoginRequest;
@@ -11,7 +11,7 @@ import com.resourcetrack.auth.UserAccountRepository;
 import com.resourcetrack.auth.UserRole;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;

@@ -1,6 +1,6 @@
 # ResourceTrack backend
 
-Spring Boot REST API for the fictional **Northstar Studio** workspace.
+Spring Boot 4.2 REST API for the fictional **Northstar Studio** workspace.
 
 ## Requirements
 

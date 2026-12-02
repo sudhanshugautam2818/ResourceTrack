@@ -208,6 +208,14 @@ mvn test
 - QR images encode only `{"type":"resourcetrack.asset","id":"<asset UUID>"}`. Asset name, serial number, password, JWT, and database credentials are excluded.
 - All sample organization data is fictional.
 
+### Container image scan and open security items
+
+The selected runtime is the maintained [Eclipse Temurin 25 Alpine JRE image](https://hub.docker.com/_/eclipse-temurin), pinned to the Alpine 3.24 tag. The Dockerfile upgrades available Alpine security packages during each build and runs the app as UID 10001. This avoids the Ubuntu `glibc` and `systemd` packages from the earlier runtime; OpenSSL is updated as part of the Alpine upgrade.
+
+On 2026-12-02, OSV-Scanner 2.7.1 scanned the final `linux/arm64` and `linux/amd64` images. Each scan reported **0 known advisory IDs**, including 0 HIGH and 0 CRITICAL findings. The earlier Ubuntu image had OpenSSL, systemd, and glibc advisory findings; those findings are not present in the selected image scan. No findings were suppressed or allowlisted. A separate Java SBOM scan of 126 components also reported no known vulnerabilities.
+
+This is a point-in-time scan, not a guarantee that the image has no security risk. Rebuild and scan again before each release, and scan the image produced by the hosting provider. Hosted deployment and provider-specific runtime validation have not been performed. Do not deploy if a later scan reports unresolved HIGH or CRITICAL findings without an explicit security review and documented mitigation.
+
 ## GitHub preparation
 
 Before creating a first commit, verify the local environment files are ignored and review what Git will include:
@@ -217,14 +225,39 @@ git check-ignore -v backend/.env frontend/.env
 git status --short --ignored
 ```
 
-The checked-in `.env.example` files contain blank secret values. Keep the real `.env` files, credentials, `node_modules`, frontend `dist`, and Maven `target` out of commits. This workspace has not been pushed or deployed.
+The checked-in `.env.example` files contain blank secret values. Keep the real `.env` files, credentials, `node_modules`, frontend `dist`, and Maven `target` out of commits. The repository is prepared locally; hosted deployment is a separate manual step.
 
-## Manual browser checks
+## Browser checks
 
-QR generation, PNG download, scanning, and print preview were manually verified. Responsive checks across device sizes still need a browser pass:
-
-1. Start PostgreSQL, backend, and frontend using the commands above, then sign in.
-2. In Safari, check the dashboard and asset table at desktop, tablet, and narrow phone widths. Confirm the table scrolls horizontally and the QR dialog fits the screen.
-3. If repeating print preview checks, allow pop-ups for the local development site if Safari blocks the Print button.
+QR generation, PNG download, scanning, and print preview were manually verified. Safari responsive layout, navigation, forms, and dashboard checks also passed at desktop (1440px), tablet (768px), and mobile (390px) widths. To repeat print preview locally, allow pop-ups for the development site if Safari blocks the Print button.
 
 Do not commit or push secrets. Review `git status` before creating any commit. This project has not been deployed.
+
+## Free-tier portfolio deployment preparation
+
+Deployment files are prepared for Vercel (React/Vite), Render (Spring Boot Docker service), and Neon (PostgreSQL). This repository does not create hosted resources. The Render Blueprint uses the free plan and `autoDeploy: false`; its `/healthz` readiness check verifies database connectivity. Choose a manual deploy only after reviewing the settings. Existing local development continues to use `backend/.env` and the Vite development fallback.
+
+1. Create a Neon PostgreSQL project and database. Copy its direct connection hostname, database name, and role username. In Render, set `DB_URL` to `jdbc:postgresql://<neon-host>/<database>?sslmode=require`, and set `DB_USERNAME` and `DB_PASSWORD` separately. Keep these values only in Render's private environment settings. A direct endpoint is used because Flyway applies schema migrations during backend startup.
+2. In Render, create a Blueprint from this repository and review `render.yaml`. Confirm `resourcetrack-api` is on the Free plan. Enter a unique `JWT_SECRET` (at least 32 random bytes; generate one locally with `openssl rand -base64 48`), and unique initial Admin username/password. The bootstrap credentials are only used when the database has no Admin. Render supplies `PORT`; do not hardcode it. Never put secret values in YAML, Git, Vercel settings, or shell commands saved in history.
+3. Create a Vercel project with the `frontend` directory as the project root. Vercel detects Vite automatically; use `npm ci` to install, `npm run build` as the build command, and `dist` as the output directory. Set `VITE_API_BASE_URL` to the HTTPS URL assigned to the Render service (for example, `https://<render-service>.onrender.com`) in Production, then manually deploy the frontend. Configure Preview builds only if you also intend to allow their exact site origin in backend CORS.
+4. Once Vercel shows the exact production site URL, set Render's `CORS_ALLOWED_ORIGINS` to that origin (for example, `https://<your-project>.vercel.app`, without a path or trailing slash). Add multiple comma-separated origins only for stable domains you intend to allow; avoid broad wildcard CORS. Manually redeploy the Render service after changing environment values, then test login and API requests from the deployed site.
+
+Render's free service can sleep when idle, so its first request may be delayed. HTTPS terminates at the Vercel/Render edges; Spring is configured to honor Render's forwarded HTTPS headers. Existing Flyway migrations run against Neon on startup, including the fictional Northstar Studio sample rows from V2. Use a fresh portfolio database and fictional data only. There is no default Admin account; configure the first Admin through Render's private environment settings.
+
+To locally build the same backend Docker image used by Render, run this from the repository root:
+
+```bash
+docker build -f backend/Dockerfile -t resourcetrack-api:local .
+```
+
+For a local Docker run, create and secure `backend/.env` as described above, then set `DB_URL` in that file to `jdbc:postgresql://host.docker.internal:5432/resourcetrack` if PostgreSQL is running directly on your Mac. Point it only at a disposable/test database if you are testing container behavior. Then run:
+
+```bash
+docker run --rm --name resourcetrack-api \
+  --env-file backend/.env \
+  -e PORT=10000 \
+  -p 10000:10000 \
+  resourcetrack-api:local
+```
+
+The API is available at `http://localhost:10000`; `GET /healthz` returns `UP` only while the database connection works and returns HTTP 503 when it is down. Stop the container with **Control+C**. The command does not create or remove a database and does not persist database data inside Docker.

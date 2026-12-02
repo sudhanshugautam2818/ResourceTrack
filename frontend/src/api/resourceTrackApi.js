@@ -1,9 +1,14 @@
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8080'
+const configuredApiUrl = import.meta.env.VITE_API_BASE_URL?.trim()
+const API_BASE_URL = (configuredApiUrl || (import.meta.env.DEV ? 'http://127.0.0.1:8080' : '')).replace(/\/$/, '')
 let accessToken = null
 
 export function setAccessToken(token) { accessToken = token }
 
 async function request(path, options = {}) {
+  if (!API_BASE_URL) {
+    throw new Error('ResourceTrack API URL is not configured. Set VITE_API_BASE_URL for this deployment.')
+  }
+
   let response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {

@@ -58,6 +58,14 @@ class ResourceTrackApiIntegrationTest {
     }
 
     @Test
+    void readinessEndpointConfirmsDatabaseConnectivity() throws Exception {
+        mvc.perform(get("/healthz"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.database").value("UP"));
+    }
+
+    @Test
     void createsAndReadsAllResourceTypesUsingTheInMemoryTestDatabase() throws Exception {
         String departmentJson = adminPerform(post("/api/departments").contentType(MediaType.APPLICATION_JSON)
                         .content("""

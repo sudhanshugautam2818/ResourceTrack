@@ -208,56 +208,101 @@ mvn test
 - QR images encode only `{"type":"resourcetrack.asset","id":"<asset UUID>"}`. Asset name, serial number, password, JWT, and database credentials are excluded.
 - All sample organization data is fictional.
 
-### Container image scan and open security items
+### Local container image scan
 
 The selected runtime is the maintained [Eclipse Temurin 25 Alpine JRE image](https://hub.docker.com/_/eclipse-temurin), pinned to the Alpine 3.24 tag. The Dockerfile upgrades available Alpine security packages during each build and runs the app as UID 10001. This avoids the Ubuntu `glibc` and `systemd` packages from the earlier runtime; OpenSSL is updated as part of the Alpine upgrade.
 
 On 2026-12-02, OSV-Scanner 2.7.1 scanned the final `linux/arm64` and `linux/amd64` images. Each scan reported **0 known advisory IDs**, including 0 HIGH and 0 CRITICAL findings. The earlier Ubuntu image had OpenSSL, systemd, and glibc advisory findings; those findings are not present in the selected image scan. No findings were suppressed or allowlisted. A separate Java SBOM scan of 126 components also reported no known vulnerabilities.
 
-This is a point-in-time scan, not a guarantee that the image has no security risk. Rebuild and scan again before each release, and scan the image produced by the hosting provider. Hosted deployment and provider-specific runtime validation have not been performed. Do not deploy if a later scan reports unresolved HIGH or CRITICAL findings without an explicit security review and documented mitigation.
+This is a point-in-time scan, not a guarantee that the image has no security risk. Rebuild and scan again if the Dockerfile or base image changes. No cloud image or hosted runtime has been tested because this project is being kept local for portfolio use.
 
-## GitHub preparation
+## Portfolio presentation
 
-Before creating a first commit, verify the local environment files are ignored and review what Git will include:
+ResourceTrack is a personal portfolio project built around a fictional organization, Northstar Studio. It demonstrates a React dashboard connected to a Spring Boot REST API and PostgreSQL. No real organization data or production users are included. This project is documented and tested for local use; it has not been cloud-deployed.
+
+### Resume or portfolio summary
+
+> Built ResourceTrack, a responsive inventory and asset management system using React, Tailwind CSS, Spring Boot, Spring Security, and PostgreSQL. Implemented REST APIs and CRUD workflows for assets, inventory, departments, purchase requests, and maintenance; added JWT authentication, server-side role checks, Flyway migrations, audit logs, and asset QR codes.
+
+Keep claims tied to the code and tests. Do not add user counts, performance numbers, business outcomes, or deployment claims unless you have measured or completed them.
+
+### Screenshots
+
+These screenshots show the local dashboard using only the fictional Northstar Studio records. The desktop, tablet, and mobile images were captured from the running app; the smaller table keeps its own horizontal scroll area on narrow screens.
+
+**Desktop — 1440 px**
+
+![ResourceTrack dashboard at desktop width, showing fictional Northstar Studio records](docs/screenshots/dashboard-desktop.png)
+
+**Tablet — 768 px**
+
+![ResourceTrack dashboard at tablet width, showing fictional Northstar Studio records](docs/screenshots/dashboard-tablet.png)
+
+**Mobile — 390 px**
+
+![ResourceTrack dashboard at mobile width, showing fictional Northstar Studio records](docs/screenshots/dashboard-mobile.png)
+
+To capture updated images on macOS, start the app with the local commands above, sign in using your own local Admin account, set the browser zoom to 100%, then press **Command+Shift+4** and drag over the browser. Keep only fictional records visible; never include passwords, tokens, real people, or private account details. Save images in `docs/screenshots/` and update the links above.
+
+QR generation, PNG download, scanning, and print preview were manually verified. Safari responsive layout, navigation, forms, and dashboard checks passed at 1440 px, 768 px, and 390 px. Recheck screenshots after any UI changes.
+
+## Interview practice
+
+**1. What problem does ResourceTrack solve?**
+It gives a fictional organization one place to track assets, stock, departments, purchase requests, and maintenance work.
+
+**2. How does a dashboard action reach the database?**
+React sends an HTTP request to a Spring controller. The service applies rules, the repository uses JPA, and PostgreSQL stores the data.
+
+**3. Why use DTOs?**
+DTOs define which fields the API accepts and returns. They also let the backend validate input without exposing database entities directly.
+
+**4. How is access controlled?**
+Spring Security checks the signed JWT and the user role on the server. The React UI can hide buttons, but the server makes the permission decision.
+
+**5. How are passwords stored?**
+The backend stores BCrypt password hashes. It never stores or returns a user's original password.
+
+**6. What happens when a user signs out?**
+The frontend asks the API to revoke the current token. The token is held in browser memory, so a page reload requires signing in again.
+
+**7. Why use Flyway?**
+Flyway applies numbered SQL migrations in order and records which ones have run. Hibernate validates the schema instead of creating production tables automatically.
+
+**8. How do the tests use a database without changing local data?**
+Automated API tests use an in-memory H2 database. They do not need the developer's PostgreSQL service.
+
+**9. What information is inside an asset QR code?**
+It contains the asset UUID only. It does not contain a password, JWT, database credential, or other account secret.
+
+**10. How are frontend secrets kept private?**
+The browser receives only the API URL. Database credentials and the JWT signing key belong in the backend's ignored local `.env` file, never in React code.
+
+**11. What does the health endpoint check?**
+`GET /healthz` runs a small database query. It returns `UP` when the API can reach PostgreSQL and HTTP 503 when the database is unavailable.
+
+**12. What would you improve next?**
+I would add automated browser tests and more monitoring after agreeing on the requirements. I would keep deployment separate until the hosting and security requirements are clear.
+
+## Repository privacy and secret review
+
+The GitHub repository is currently private. This project has not been deployed. Before choosing to make the repository public, review the complete commit history as well as the current changes. `.env`, build output, dependency folders, and local secret files are excluded by `.gitignore`; the checked-in `.env.example` files contain blank values only.
+
+On December 2, 2026, a local pattern-based check reviewed all 3 Git commits and tracked files for private keys, common GitHub/AWS tokens, JWT-shaped strings, credential-bearing URLs, and non-empty assignments to common secret variables. It found 0 matches. `backend/.env` is ignored and not tracked. Gitleaks, TruffleHog, and detect-secrets were not installed, so this was not a dedicated secret-scanner result; run a dedicated scanner and review findings before making the repository public. The screenshot files were also checked visually and show only fictional sample records.
+
+Local checks used for this review:
 
 ```bash
-git check-ignore -v backend/.env frontend/.env
 git status --short --ignored
+git check-ignore -v backend/.env frontend/.env
+git diff --check
 ```
 
-The checked-in `.env.example` files contain blank secret values. Keep the real `.env` files, credentials, `node_modules`, frontend `dist`, and Maven `target` out of commits. The repository is prepared locally; hosted deployment is a separate manual step.
+Also inspect screenshots, documentation examples, and every tracked file for credentials before publishing. A `.gitignore` rule does not remove a secret that was committed earlier. Do not paste secret values into GitHub issues, chat, screenshots, or a portfolio page. Repository visibility has not been changed.
 
-## Browser checks
+## Project limitations
 
-QR generation, PNG download, scanning, and print preview were manually verified. Safari responsive layout, navigation, forms, and dashboard checks also passed at desktop (1440px), tablet (768px), and mobile (390px) widths. To repeat print preview locally, allow pop-ups for the development site if Safari blocks the Print button.
-
-Do not commit or push secrets. Review `git status` before creating any commit. This project has not been deployed.
-
-## Free-tier portfolio deployment preparation
-
-Deployment files are prepared for Vercel (React/Vite), Render (Spring Boot Docker service), and Neon (PostgreSQL). This repository does not create hosted resources. The Render Blueprint uses the free plan and `autoDeploy: false`; its `/healthz` readiness check verifies database connectivity. Choose a manual deploy only after reviewing the settings. Existing local development continues to use `backend/.env` and the Vite development fallback.
-
-1. Create a Neon PostgreSQL project and database. Copy its direct connection hostname, database name, and role username. In Render, set `DB_URL` to `jdbc:postgresql://<neon-host>/<database>?sslmode=require`, and set `DB_USERNAME` and `DB_PASSWORD` separately. Keep these values only in Render's private environment settings. A direct endpoint is used because Flyway applies schema migrations during backend startup.
-2. In Render, create a Blueprint from this repository and review `render.yaml`. Confirm `resourcetrack-api` is on the Free plan. Enter a unique `JWT_SECRET` (at least 32 random bytes; generate one locally with `openssl rand -base64 48`), and unique initial Admin username/password. The bootstrap credentials are only used when the database has no Admin. Render supplies `PORT`; do not hardcode it. Never put secret values in YAML, Git, Vercel settings, or shell commands saved in history.
-3. Create a Vercel project with the `frontend` directory as the project root. Vercel detects Vite automatically; use `npm ci` to install, `npm run build` as the build command, and `dist` as the output directory. Set `VITE_API_BASE_URL` to the HTTPS URL assigned to the Render service (for example, `https://<render-service>.onrender.com`) in Production, then manually deploy the frontend. Configure Preview builds only if you also intend to allow their exact site origin in backend CORS.
-4. Once Vercel shows the exact production site URL, set Render's `CORS_ALLOWED_ORIGINS` to that origin (for example, `https://<your-project>.vercel.app`, without a path or trailing slash). Add multiple comma-separated origins only for stable domains you intend to allow; avoid broad wildcard CORS. Manually redeploy the Render service after changing environment values, then test login and API requests from the deployed site.
-
-Render's free service can sleep when idle, so its first request may be delayed. HTTPS terminates at the Vercel/Render edges; Spring is configured to honor Render's forwarded HTTPS headers. Existing Flyway migrations run against Neon on startup, including the fictional Northstar Studio sample rows from V2. Use a fresh portfolio database and fictional data only. There is no default Admin account; configure the first Admin through Render's private environment settings.
-
-To locally build the same backend Docker image used by Render, run this from the repository root:
-
-```bash
-docker build -f backend/Dockerfile -t resourcetrack-api:local .
-```
-
-For a local Docker run, create and secure `backend/.env` as described above, then set `DB_URL` in that file to `jdbc:postgresql://host.docker.internal:5432/resourcetrack` if PostgreSQL is running directly on your Mac. Point it only at a disposable/test database if you are testing container behavior. Then run:
-
-```bash
-docker run --rm --name resourcetrack-api \
-  --env-file backend/.env \
-  -e PORT=10000 \
-  -p 10000:10000 \
-  resourcetrack-api:local
-```
-
-The API is available at `http://localhost:10000`; `GET /healthz` returns `UP` only while the database connection works and returns HTTP 503 when it is down. Stop the container with **Control+C**. The command does not create or remove a database and does not persist database data inside Docker.
+- Local app use requires PostgreSQL and private values in `backend/.env`; the frontend does not contain the database credentials.
+- Backend automated tests use H2. Manual PostgreSQL integration was tested with an isolated, temporary database.
+- Demo data represents only the fictional Northstar Studio organization.
+- No cloud service or production deployment is part of this portfolio project.

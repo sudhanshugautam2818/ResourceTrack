@@ -44,6 +44,8 @@ function Icon({ name, size = 18, ...props }) {
     edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></>,
     trash: <><path d="M3 6h18m-2 0-.9 14H5.9L5 6m3 0V4h8v2m-7 4v6m4-6v6"/></>,
     qr: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zm6 0v2m-6 4h2m2-1v2m2-4v3"/></>,
+    refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3"/></>,
+    collapse: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m5-11 3 3-3 3"/></>,
   }
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name]}</svg>
 }
@@ -72,7 +74,9 @@ function App() {
   const [loadError, setLoadError] = useState('')
   const [query, setQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('ALL')
+  const [assetSort, setAssetSort] = useState('purchase-desc')
   const [menuOpen, setMenuOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingAsset, setEditingAsset] = useState(null)
   const [qrAsset, setQrAsset] = useState(null)
@@ -130,14 +134,12 @@ function App() {
   const maintenanceAssetCount = assets.filter((asset) => asset.status === 'MAINTENANCE').length
   const pendingRequests = requests.filter((request) => request.status === 'PENDING').length
   const openMaintenanceCount = maintenance.filter((record) => record.status !== 'COMPLETED').length
-  const lowStockCount = inventory.filter((item) => item.quantityOnHand <= item.reorderLevel).length
-  const utilization = assets.length ? Math.round(assignedCount / assets.length * 100) : 0
 
   const filteredAssets = useMemo(() => assets
     .filter((asset) => statusFilter === 'ALL' || asset.status === statusFilter)
     .filter((asset) => `${asset.assetTag} ${asset.name} ${asset.category} ${asset.serialNumber || ''} ${departmentNames.get(asset.departmentId) || ''} ${asset.status}`.toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || '')),
-  [assets, departmentNames, query, statusFilter])
+    .sort((a, b) => assetSort === 'name-asc' ? a.name.localeCompare(b.name) : assetSort === 'name-desc' ? b.name.localeCompare(a.name) : assetSort === 'status' ? a.status.localeCompare(b.status) : assetSort === 'purchase-asc' ? (a.purchaseDate || '').localeCompare(b.purchaseDate || '') : (b.purchaseDate || '').localeCompare(a.purchaseDate || '')),
+  [assets, assetSort, departmentNames, query, statusFilter])
 
   const activeRows = useMemo(() => {
     let rows = []
@@ -235,6 +237,7 @@ function App() {
     try {
       const currentUser = await resourceTrackApi.auth.me()
       setAuth(currentUser)
+      if (currentUser.role === 'ADMIN') loadAuditLogs()
       setNotice(null)
       await loadResources()
     } catch (error) {
@@ -256,9 +259,9 @@ function App() {
 
   const metrics = [
     { label: 'Total assets', value: assets.length, note: 'Tracked in workspace', icon: 'box', style: 'navy' },
-    { label: 'Available', value: availableCount, note: `${assets.length ? Math.round(availableCount / assets.length * 100) : 0}% of total`, icon: 'layers', style: 'green' },
-    { label: 'Assigned', value: assignedCount, note: `${assets.length ? Math.round(assignedCount / assets.length * 100) : 0}% of total`, icon: 'clipboard', style: 'blue' },
-    { label: 'In maintenance', value: maintenanceAssetCount, note: `${openMaintenanceCount} open work orders`, icon: 'wrench', style: 'amber' },
+    { label: 'Assigned assets', value: assignedCount, note: `${assets.length ? Math.round(assignedCount / assets.length * 100) : 0}% of total`, icon: 'clipboard', style: 'blue' },
+    { label: 'Available assets', value: availableCount, note: `${assets.length ? Math.round(availableCount / assets.length * 100) : 0}% of total`, icon: 'layers', style: 'green' },
+    { label: 'Maintenance', value: maintenanceAssetCount, note: `${openMaintenanceCount} open work orders`, icon: 'wrench', style: 'amber' },
   ]
 
   const [today] = useState(() => new Intl.DateTimeFormat('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date()).toUpperCase())
@@ -266,15 +269,14 @@ function App() {
   if (!auth) return <LoginScreen onLogin={signIn} />
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       {menuOpen && <button className="mobile-overlay" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
       <aside className={`sidebar ${menuOpen ? 'sidebar-open' : ''}`}>
-        <a className="brand" href="#overview" onClick={() => setActive('Overview')}>
+        <div className="sidebar-brand-row"><a className="brand" href="#overview" onClick={() => setActive('Overview')}>
           <span className="brand-mark"><Icon name="box" size={21} /></span>
-          <span className="brand-name">resource<span>track</span><small>ASSET MANAGEMENT</small></span>
-          <button className="mobile-close" onClick={(event) => { event.preventDefault(); setMenuOpen(false) }} aria-label="Close menu"><Icon name="close" /></button>
-        </a>
-        <div className="workspace-switcher"><span className="workspace-avatar">N</span><span className="workspace-label"><strong>Northstar Studio</strong><small>Workspace</small></span><span className="workspace-caret">⌄</span></div>
+          <span className="brand-name">resource<span>track</span></span>
+        </a><button className="sidebar-collapse" onClick={() => setSidebarCollapsed((collapsed) => !collapsed)} aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'} title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}><Icon name="collapse" size={17}/></button><button className="mobile-close" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Icon name="close" /></button></div>
+        <div className="workspace-switcher"><span className="workspace-avatar">{auth.username.slice(0, 1).toUpperCase()}</span><span className="workspace-label"><strong>ResourceTrack</strong><small>{auth.role === 'ADMIN' ? 'Administrator workspace' : 'Workspace'}</small></span><span className="workspace-caret">⌄</span></div>
         <p className="nav-caption">WORKSPACE</p>
         <nav className="primary-nav" aria-label="Main navigation">
           {navigation.map((item) => <button key={item.label} className={`nav-item ${active === item.label ? 'nav-active' : ''}`} onClick={() => { setActive(item.label); setModuleStatusFilter('ALL'); setMenuOpen(false) }}><Icon name={item.icon} /><span>{item.label}</span>{item.label === 'Assets' && <span className="nav-badge">{assets.length}</span>}{item.label === 'Requests' && pendingRequests > 0 && <span className="nav-badge">{pendingRequests}</span>}</button>)}
@@ -284,27 +286,27 @@ function App() {
           <button className={`nav-item ${active === 'Reports' ? 'nav-active' : ''}`} onClick={() => { setActive('Reports'); setMenuOpen(false) }}><Icon name="chart" /><span>Reports</span></button>
           {isAdmin && <button className={`nav-item ${active === 'Audit logs' ? 'nav-active' : ''}`} onClick={() => { setActive('Audit logs'); setMenuOpen(false); loadAuditLogs() }}><Icon name="shield" /><span>Audit logs</span></button>}
         </nav>
-        <div className="sidebar-bottom"><button className={`nav-item ${active === 'Settings' ? 'nav-active' : ''}`} onClick={() => { setActive('Settings'); setMenuOpen(false) }}><Icon name="settings" /><span>Settings</span></button><div className="help-card"><span className="help-icon">✳</span><strong>Need a hand?</strong><p>Your inventory updates are connected to the workspace API.</p><button onClick={() => showNotice('Use the resource navigation to manage workspace records.')}>How it works <Icon name="arrow" size={13} /></button></div><button className="profile" onClick={signOut} aria-label="Sign out"><span className="profile-avatar">{auth.username.slice(0, 2).toUpperCase()}</span><span className="profile-copy"><strong>{auth.username}</strong><small>{auth.role === 'ADMIN' ? 'Administrator' : 'Employee'} · Sign out</small></span><Icon name="more" size={19} /></button></div>
+        <div className="sidebar-bottom"><button className={`nav-item ${active === 'Settings' ? 'nav-active' : ''}`} onClick={() => { setActive('Settings'); setMenuOpen(false) }} title="Settings"><Icon name="settings" /><span>Settings</span></button><div className="help-card"><span className="help-icon">✳</span><strong>Need a hand?</strong><p>Your inventory updates are connected to the workspace API.</p><button onClick={() => showNotice('Use the resource navigation to manage workspace records.')}>How it works <Icon name="arrow" size={13} /></button></div></div>
       </aside>
 
       <main className="main-area">
-        <header className="topbar"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu" /></button><div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14} /><strong>{active}</strong></div><div className="topbar-actions"><label className="global-search"><Icon name="search" size={17} /><input aria-label="Search workspace" placeholder="Search this view..." value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label><button className="icon-button notification-button" aria-label="Refresh workspace data" onClick={() => active === 'Audit logs' ? loadAuditLogs() : loadResources()}><Icon name="bell" size={19} /><i /></button><span className="topbar-divider" /><span className="topbar-avatar" aria-label="Northstar Studio">NS</span></div></header>
+        <header className="topbar"><div className="topbar-title-group"><button className="mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Icon name="menu" /></button><div className="topbar-title">{active === 'Overview' ? 'Dashboard' : active}</div><div className="breadcrumbs"><span>Workspace</span><Icon name="chevron" size={14} /><strong>{active}</strong></div></div><div className="topbar-actions"><label className="global-search"><Icon name="search" size={17} /><input aria-label="Search workspace" placeholder="Search this view..." value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>⌘ K</kbd></label><button className="icon-button refresh-button" aria-label="Refresh workspace data" title="Refresh workspace data" onClick={() => active === 'Audit logs' ? loadAuditLogs() : loadResources()}><Icon name="refresh" size={18} /></button><span className="topbar-divider" /><span className="topbar-avatar" aria-label={`Signed in as ${auth.username}`}>{auth.username.slice(0, 2).toUpperCase()}</span><span className="topbar-user"><strong>{auth.username}</strong><small>{auth.role === 'ADMIN' ? 'Administrator' : 'Employee'}</small></span><button className="topbar-signout" onClick={signOut}>Sign out</button></div></header>
 
         <div className="dashboard-content" id="overview">
-          <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-dot" /> {today}</div><h1>{active === 'Overview' ? 'Workspace overview' : active} <span>✦</span></h1><p>{active === 'Overview' ? 'A live view of assets, inventory and team activity.' : moduleConfig[active]?.description || 'Explore your ResourceTrack workspace.'}</p></div>{['Overview', 'Assets'].includes(active) && isAdmin && <button className="button-primary" onClick={openCreateDialog}><Icon name="plus" size={18} /> Add asset</button>}{moduleConfig[active] && (isAdmin || ['Requests', 'Maintenance'].includes(active)) && <button className="button-primary" onClick={() => setRecordDialog({ module: active, record: null })}><Icon name="plus" size={18} /> Add {active === 'Requests' ? 'request' : active === 'Departments' ? 'department' : active === 'Maintenance' ? 'record' : 'item'}</button>}</section>
+          <section className="welcome-row"><div><div className="eyebrow"><span className="eyebrow-dot" /> {today}</div><h1>{active === 'Overview' ? `Welcome back, ${auth.username}` : active}</h1><p>{active === 'Overview' ? 'Here’s what’s happening across your assets and inventory.' : moduleConfig[active]?.description || 'Explore your ResourceTrack workspace.'}</p></div>{['Overview', 'Assets'].includes(active) && isAdmin && <button className="button-primary" onClick={openCreateDialog}><Icon name="plus" size={18} /> Add asset</button>}{moduleConfig[active] && (isAdmin || ['Requests', 'Maintenance'].includes(active)) && <button className="button-primary" onClick={() => setRecordDialog({ module: active, record: null })}><Icon name="plus" size={18} /> Add {active === 'Requests' ? 'request' : active === 'Departments' ? 'department' : active === 'Maintenance' ? 'record' : 'item'}</button>}</section>
 
           {loadError && <div className="api-error" role="alert"><span><strong>Could not load workspace data.</strong> {loadError}</span><button className="button-secondary" onClick={() => loadResources()}>Try again</button></div>}
 
           {loading ? <section className="loading-panel" role="status"><span className="loading-spinner"/><strong>Loading workspace data…</strong><small>Connecting to the ResourceTrack API</small></section> : <>
             {active === 'Overview' && <>
               <section className="metrics-grid" aria-label="Live asset summary">
-                {metrics.map((metric) => <article className="metric-card" key={metric.label}><div className="metric-top"><span className={`metric-icon ${metric.style}`}><Icon name={metric.icon} size={19} /></span><button className="metric-more" aria-label={`${metric.label} database total`}><Icon name="more" size={18} /></button></div><div className="metric-label">{metric.label}</div><div className="metric-bottom"><strong>{metric.value}</strong><span className="metric-note">{metric.note}</span></div></article>)}
+                {metrics.map((metric) => <article className="metric-card" key={metric.label}><div className="metric-top"><span className={`metric-icon ${metric.style}`}><Icon name={metric.icon} size={19} /></span><span className="metric-live-dot" aria-label="Live database data" title="Live database data"/></div><div className="metric-label">{metric.label}</div><div className="metric-bottom"><strong>{metric.value}</strong><span className="metric-note">{metric.note}</span></div></article>)}
               </section>
-              <section className="insight-grid"><article className="utilization-card"><div className="section-heading"><div><span className="section-kicker">LIVE ASSET DATA</span><h2>Utilization</h2></div><span className="select-button">Current inventory</span></div><div className="utilization-body"><div className="donut-wrap"><div className="donut" style={{ background: `conic-gradient(#344f78 0 ${utilization}%, #c5d4e8 ${utilization}% ${assets.length ? utilization + availableCount / assets.length * 100 : utilization}%, #e9bf7f ${assets.length ? utilization + availableCount / assets.length * 100 : utilization}% 100%)` }}><div className="donut-center"><strong>{utilization}%</strong><span>assigned</span></div></div></div><div className="legend"><div><i className="legend-dot assigned-dot"/><span>Assigned</span><strong>{assignedCount} <small>{assets.length ? Math.round(assignedCount / assets.length * 100) : 0}%</small></strong></div><div><i className="legend-dot available-dot"/><span>Available</span><strong>{availableCount} <small>{assets.length ? Math.round(availableCount / assets.length * 100) : 0}%</small></strong></div><div><i className="legend-dot maintenance-dot"/><span>Maintenance</span><strong>{maintenanceAssetCount} <small>{assets.length ? Math.round(maintenanceAssetCount / assets.length * 100) : 0}%</small></strong></div></div></div><div className="utilization-footer"><span className="trend-pill"><Icon name="chart" size={12}/>{assets.length} assets</span><span>Live totals from your database</span></div></article>
-                <article className="activity-card"><div className="section-heading"><div><span className="section-kicker">YOUR WORKSPACE</span><h2>Quick summary</h2></div><span className="summary-icon"><Icon name="chart" size={18}/></span></div><div className="summary-list"><div><span className="summary-symbol violet-symbol">↗</span><span><strong>{pendingRequests} requests</strong><small>awaiting approval</small></span><Icon name="chevron" size={16}/></div><div><span className="summary-symbol amber-symbol"><Icon name="wrench" size={16}/></span><span><strong>{openMaintenanceCount} work orders</strong><small>open or in progress</small></span><Icon name="chevron" size={16}/></div><div><span className="summary-symbol green-symbol">↓</span><span><strong>{lowStockCount} inventory items</strong><small>at or below reorder level</small></span><Icon name="chevron" size={16}/></div></div><button className="summary-link" onClick={() => setActive('Requests')}>Review purchase requests <Icon name="arrow" size={14}/></button></article></section>
+              <AnalyticsDashboard assets={assets} inventory={inventory} assigned={assignedCount} available={availableCount} maintenance={maintenanceAssetCount} />
+              <RecentActivity logs={auditLogs} assets={assets} requests={requests} maintenance={maintenance} canSeeAudit={isAdmin} />
             </>}
 
-            {(active === 'Overview' || active === 'Assets') && <AssetsTable assets={active === 'Overview' ? filteredAssets.slice(0, 5) : filteredAssets} allAssets={assets.length} departments={departmentNames} query={query} onQueryChange={setQuery} statusFilter={statusFilter} onStatusFilter={setStatusFilter} onAdd={openCreateDialog} onEdit={openEditDialog} onDelete={deleteAsset} onQr={setQrAsset} canManage={isAdmin} />}
+            {(active === 'Overview' || active === 'Assets') && <AssetsTable assets={active === 'Overview' ? filteredAssets.slice(0, 5) : filteredAssets} allAssets={assets.length} departments={departmentNames} query={query} onQueryChange={setQuery} statusFilter={statusFilter} onStatusFilter={setStatusFilter} assetSort={assetSort} onAssetSort={setAssetSort} onAdd={openCreateDialog} onEdit={openEditDialog} onDelete={deleteAsset} onQr={setQrAsset} canManage={isAdmin} />}
 
             {moduleConfig[active] && <ResourceTable title={active} config={moduleConfig[active]} rows={activeRows} assetNames={assetNames} query={query} onQueryChange={setQuery} statusFilter={moduleStatusFilter} filterOptions={moduleFilterOptions} onStatusFilter={setModuleStatusFilter} canManage={isAdmin} onEdit={(record) => setRecordDialog({ module: active, record })} onDelete={(record) => setPendingDelete({ module: active, record, label: record.name || record.requestNumber || record.ticketNumber || record.sku })} />}
             {active === 'Reports' && <ReportsPanel assets={assets} inventory={inventory} requests={requests} maintenance={maintenance} />}
@@ -324,12 +326,70 @@ function App() {
   )
 }
 
-function AssetsTable({ assets, allAssets, departments, query, onQueryChange, statusFilter, onStatusFilter, onAdd, onEdit, onDelete, onQr, canManage }) {
-  return <section className="assets-card"><div className="assets-heading"><div><span className="section-kicker">YOUR INVENTORY</span><h2>{canManage ? 'All assets' : 'Recent assets'} <span className="table-count">{allAssets}</span></h2></div>{canManage && <button className="button-secondary" onClick={onAdd}><Icon name="plus" size={14}/> Add asset</button>}</div><div className="table-toolbar"><label className="table-search"><Icon name="search" size={16}/><input placeholder="Search assets..." aria-label="Search assets" value={query} onChange={(event) => onQueryChange(event.target.value)} /></label><label className="filter-button"><Icon name="filter" size={16}/><select aria-label="Filter by asset status" value={statusFilter} onChange={(event) => onStatusFilter(event.target.value)}><option value="ALL">All statuses</option><option value="AVAILABLE">Available</option><option value="ASSIGNED">Assigned</option><option value="MAINTENANCE">Maintenance</option><option value="RETIRED">Retired</option></select></label></div><div className="table-scroll"><table><thead><tr><th>ASSET</th><th>DEPARTMENT</th><th>PURCHASED</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{assets.length ? assets.map((asset) => <tr key={asset.id}><td><div className="asset-cell"><span className={`asset-thumb ${asset.status === 'AVAILABLE' ? 'mint' : asset.status === 'MAINTENANCE' ? 'peach' : 'blue'}`}><Icon name="box" size={19}/></span><span><strong>{asset.name}</strong><small>{asset.assetTag} <i>·</i> {asset.category}{asset.serialNumber ? ` · ${asset.serialNumber}` : ''}</small></span></div></td><td className="department-cell">{departments.get(asset.departmentId) || 'Unassigned'}</td><td>{dateLabel(asset.purchaseDate)}</td><td><span className={`status status-${statusClass(asset.status)}`}><i/>{statusLabel(asset.status)}</span></td><td><div className="asset-actions"><button className="row-action" aria-label={`View QR code for ${asset.name}`} title="View QR code" onClick={() => onQr(asset)}><Icon name="qr" size={15}/></button>{canManage && <><button className="row-action" aria-label={`Edit ${asset.name}`} onClick={() => onEdit(asset)}><Icon name="edit" size={15}/></button><button className="row-action row-delete" aria-label={`Delete ${asset.name}`} onClick={() => onDelete(asset)}><Icon name="trash" size={15}/></button></>}</div></td></tr>) : <tr><td colSpan="5" className="empty-state">{query ? `No assets match “${query}”. Try another search.` : 'No assets found for this status.'}</td></tr>}</tbody></table></div><div className="table-footer"><span>Showing <strong>{assets.length}</strong>{canManage ? <> of <strong>{allAssets}</strong></> : ' recent'} assets</span><span>Data is saved in PostgreSQL</span></div></section>
+function AssetsTable({ assets, allAssets, departments, query, onQueryChange, statusFilter, onStatusFilter, assetSort, onAssetSort, onAdd, onEdit, onDelete, onQr, canManage }) {
+  return <section className="assets-card"><div className="assets-heading"><div><span className="section-kicker">YOUR INVENTORY</span><h2>{canManage ? 'All assets' : 'Recent assets'} <span className="table-count">{allAssets}</span></h2></div>{canManage && <button className="button-secondary" onClick={onAdd}><Icon name="plus" size={14}/> Add asset</button>}</div><div className="table-toolbar"><label className="table-search"><Icon name="search" size={16}/><input placeholder="Search assets..." aria-label="Search assets" value={query} onChange={(event) => onQueryChange(event.target.value)} /></label><label className="filter-button"><Icon name="filter" size={16}/><select aria-label="Filter by asset status" value={statusFilter} onChange={(event) => onStatusFilter(event.target.value)}><option value="ALL">All statuses</option><option value="AVAILABLE">Available</option><option value="ASSIGNED">Assigned</option><option value="MAINTENANCE">Maintenance</option><option value="RETIRED">Retired</option></select></label><label className="filter-button sort-control"><span>Sort</span><select aria-label="Sort assets" value={assetSort} onChange={(event) => onAssetSort(event.target.value)}><option value="purchase-desc">Newest purchase</option><option value="purchase-asc">Oldest purchase</option><option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="status">Status</option></select></label></div><div className="table-scroll"><table><thead><tr><th>ASSET</th><th>DEPARTMENT</th><th>PURCHASED</th><th>STATUS</th><th>ACTIONS</th></tr></thead><tbody>{assets.length ? assets.map((asset) => <tr key={asset.id}><td><div className="asset-cell"><span className={`asset-thumb ${asset.status === 'AVAILABLE' ? 'mint' : asset.status === 'MAINTENANCE' ? 'peach' : 'blue'}`}><Icon name="box" size={19}/></span><span><strong>{asset.name}</strong><small>{asset.assetTag} <i>·</i> {asset.category}{asset.serialNumber ? ` · ${asset.serialNumber}` : ''}</small></span></div></td><td className="department-cell">{departments.get(asset.departmentId) || 'Unassigned'}</td><td>{dateLabel(asset.purchaseDate)}</td><td><span className={`status status-${statusClass(asset.status)}`}><i/>{statusLabel(asset.status)}</span></td><td><div className="asset-actions"><button className="row-action" aria-label={`View QR code for ${asset.name}`} title="View QR code" onClick={() => onQr(asset)}><Icon name="qr" size={15}/></button>{canManage && <><button className="row-action" aria-label={`Edit ${asset.name}`} onClick={() => onEdit(asset)}><Icon name="edit" size={15}/></button><button className="row-action row-delete" aria-label={`Delete ${asset.name}`} onClick={() => onDelete(asset)}><Icon name="trash" size={15}/></button></>}</div></td></tr>) : <tr><td colSpan="5" className="empty-state">{query ? `No assets match “${query}”. Try another search.` : 'No assets found for this status.'}</td></tr>}</tbody></table></div><div className="table-footer"><span>Showing <strong>{assets.length}</strong>{canManage ? <> of <strong>{allAssets}</strong></> : ' recent'} assets</span><span>Data is saved in PostgreSQL</span></div></section>
 }
 
 function ResourceTable({ title, config, rows, assetNames, query, onQueryChange, statusFilter, filterOptions, onStatusFilter, canManage, onEdit, onDelete }) {
   return <section className="assets-card resource-card"><div className="assets-heading"><div><span className="section-kicker">WORKSPACE RECORDS</span><h2>{title} <span className="table-count">{rows.length}</span></h2></div><span className="data-source-label"><i/> Live API data</span></div><div className="table-toolbar"><label className="table-search"><Icon name="search" size={16}/><input aria-label={`Search ${title}`} placeholder={`Search ${title.toLowerCase()}...`} value={query} onChange={(event) => onQueryChange(event.target.value)} /></label>{filterOptions.length > 0 && <label className="filter-button"><Icon name="filter" size={16}/><select aria-label={`Filter ${title}`} value={statusFilter} onChange={(event) => onStatusFilter(event.target.value)}><option value="ALL">All {title.toLowerCase()}</option>{filterOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}</div><div className="table-scroll"><table><thead><tr>{config.fields.map(([, label]) => <th key={label}>{label}</th>)}{canManage && <th>ACTIONS</th>}</tr></thead><tbody>{rows.length ? rows.map((row) => <tr key={row.id}>{config.fields.map(([field]) => <td key={field}>{field === 'status' ? <span className={`status status-${statusClass(row[field])}`}><i/>{statusLabel(row[field])}</span> : field === 'assetId' ? (assetNames.get(row[field]) || 'Unknown asset') : field.endsWith('On') || field.endsWith('Date') ? dateLabel(row[field]) : row[field] ?? '—'}</td>)}{canManage && <td><div className="asset-actions"><button className="row-action" aria-label={`Edit ${title} record`} onClick={() => onEdit(row)}><Icon name="edit" size={15}/></button><button className="row-action row-delete" aria-label={`Delete ${title} record`} onClick={() => onDelete(row)}><Icon name="trash" size={15}/></button></div></td>}</tr>) : <tr><td colSpan={config.fields.length + (canManage ? 1 : 0)} className="empty-state">No {title.toLowerCase()} records match this search.</td></tr>}</tbody></table></div><div className="table-footer"><span>Showing <strong>{rows.length}</strong> records</span><span>Read from PostgreSQL API</span></div></section>
+}
+
+function AnalyticsDashboard({ assets, inventory, assigned, available, maintenance }) {
+  const statusCounts = [
+    { label: 'Assigned', count: assigned, color: '#15377c' },
+    { label: 'Available', count: available, color: '#78a8ff' },
+    { label: 'Maintenance', count: maintenance, color: '#e9ad61' },
+    { label: 'Retired', count: assets.filter((asset) => asset.status === 'RETIRED').length, color: '#c7d0df' },
+  ]
+  const total = assets.length
+  let offset = 0
+  const segments = statusCounts.map((item) => {
+    const start = offset
+    offset += total ? item.count / total * 100 : 0
+    return `${item.color} ${start}% ${offset}%`
+  })
+  const stockItems = [...inventory].sort((a, b) => Number(b.quantityOnHand || 0) - Number(a.quantityOnHand || 0)).slice(0, 5)
+  const maxStock = Math.max(1, ...stockItems.map((item) => Number(item.quantityOnHand || 0)))
+  const utilization = total ? Math.round(assigned / total * 100) : 0
+
+  return <section className="analytics-grid" aria-label="Workspace analytics">
+    <article className="analytics-card growth-card"><div className="analytics-card-heading"><div><span className="section-kicker">PURCHASE HISTORY</span><h2>Asset growth</h2></div><span className="chart-caption">Last 6 months</span></div><AssetGrowthChart assets={assets}/></article>
+    <article className="analytics-card distribution-card"><div className="analytics-card-heading"><div><span className="section-kicker">CURRENT INVENTORY</span><h2>Asset distribution</h2></div><span className="chart-caption">{total} total</span></div><div className="distribution-body"><div className="distribution-donut" style={{ background: total ? `conic-gradient(${segments.join(', ')})` : '#e7edf5' }} title={statusCounts.map((item) => `${item.label}: ${item.count}`).join(' · ')}><div><strong>{total}</strong><small>assets</small></div></div><div className="distribution-legend">{statusCounts.map((item) => <div key={item.label} title={`${item.count} ${item.label.toLowerCase()} assets`}><i style={{ background: item.color }}/><span>{item.label}</span><strong>{item.count}</strong></div>)}</div></div></article>
+    <article className="analytics-card inventory-chart-card"><div className="analytics-card-heading"><div><span className="section-kicker">STOCK LEVELS</span><h2>Inventory quantities</h2></div><span className="chart-caption">Top 5 items</span></div>{stockItems.length ? <div className="inventory-chart">{stockItems.map((item) => <div className="inventory-bar-row" key={item.id} title={`${item.name}: ${item.quantityOnHand} ${item.unit || 'units'} on hand; reorder at ${item.reorderLevel}`}><span>{item.name}</span><div className="inventory-bar-track"><i style={{ width: `${Number(item.quantityOnHand || 0) / maxStock * 100}%` }}/></div><strong>{item.quantityOnHand}</strong></div>)}</div> : <div className="analytics-empty">Inventory quantities will appear when items are added.</div>}</article>
+    <article className="analytics-card utilization-chart-card"><div className="analytics-card-heading"><div><span className="section-kicker">ASSET ALLOCATION</span><h2>Asset utilization</h2></div><span className="chart-caption">{utilization}% assigned</span></div><div className="utilization-graphic"><div className="utilization-percent"><strong>{utilization}%</strong><span>of assets assigned</span></div><div className="utilization-track" role="img" aria-label={`${assigned} assigned, ${available} available, ${maintenance} in maintenance`} title={`${assigned} assigned · ${available} available · ${maintenance} in maintenance`}><i className="util-segment-assigned" style={{ width: `${total ? assigned / total * 100 : 0}%` }}/><i className="util-segment-available" style={{ width: `${total ? available / total * 100 : 0}%` }}/><i className="util-segment-maintenance" style={{ width: `${total ? maintenance / total * 100 : 0}%` }}/></div><div className="utilization-key">{statusCounts.slice(0, 3).map((item) => <span key={item.label}><i style={{ background: item.color }}/>{item.label} <strong>{item.count}</strong></span>)}</div></div></article>
+  </section>
+}
+
+function AssetGrowthChart({ assets }) {
+  const [monthWindow] = useState(() => Array.from({ length: 6 }, (_, index) => {
+    const now = new Date()
+    const date = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1)
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
+    return { date, key }
+  }))
+  const months = monthWindow.map((month) => ({ ...month, count: assets.filter((asset) => typeof asset.purchaseDate === 'string' && asset.purchaseDate.slice(0, 7) === month.key).length }))
+  const datedAssets = assets.filter((asset) => asset.purchaseDate)
+  const maxCount = Math.max(1, ...months.map((month) => month.count))
+  const points = months.map((month, index) => ({ x: 36 + index * 78, y: 139 - month.count / maxCount * 104, ...month }))
+  const areaPath = `M ${points[0].x} 140 ${points.map((point) => `L ${point.x} ${point.y}`).join(' ')} L ${points.at(-1).x} 140 Z`
+  const linePath = points.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ')
+  return datedAssets.length ? <div className="growth-chart-wrap"><svg className="growth-chart" viewBox="0 0 450 180" role="img" aria-label="Monthly asset purchases based on purchase dates">
+    <defs><linearGradient id="growth-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#15377c" stopOpacity=".22"/><stop offset="100%" stopColor="#15377c" stopOpacity=".015"/></linearGradient></defs>
+    {[35, 87, 139].map((y) => <line key={y} x1="30" x2="440" y1={y} y2={y} className="chart-gridline"/>)}
+    <path d={areaPath} fill="url(#growth-fill)"/><path d={linePath} className="growth-line"/>
+    {points.map((point) => <g key={point.key}><circle cx={point.x} cy={point.y} r="4" className="growth-point"><title>{point.date.toLocaleDateString('en', { month: 'long', year: 'numeric' })}: {point.count} asset purchases</title></circle><text x={point.x} y="163" textAnchor="middle" className="chart-axis-label">{point.date.toLocaleDateString('en', { month: 'short' })}</text></g>)}
+  </svg><div className="chart-footnote">Monthly purchases from recorded asset purchase dates</div></div> : <div className="analytics-empty">Add purchase dates to assets to see monthly growth.</div>
+}
+
+function RecentActivity({ logs, assets, requests, maintenance, canSeeAudit }) {
+  const auditEvents = canSeeAudit ? logs.map((log) => ({ id: `audit-${log.id}`, label: log.summary || `${statusLabel(log.action)} ${statusLabel(log.resourceType)}`, detail: log.actor, date: log.occurredAt })) : []
+  const resourceEvents = [
+    ...assets.filter((item) => item.purchaseDate).map((item) => ({ id: `asset-${item.id}`, label: `Asset purchased · ${item.name}`, detail: item.assetTag, date: item.purchaseDate })),
+    ...requests.filter((item) => item.requestedOn).map((item) => ({ id: `request-${item.id}`, label: `Purchase request · ${item.itemName}`, detail: statusLabel(item.status), date: item.requestedOn })),
+    ...maintenance.filter((item) => item.reportedOn).map((item) => ({ id: `maintenance-${item.id}`, label: `Maintenance · ${item.issue}`, detail: statusLabel(item.status), date: item.reportedOn })),
+  ]
+  const events = (canSeeAudit && logs.length ? auditEvents : resourceEvents).filter((event) => event.date && !Number.isNaN(new Date(event.date).getTime())).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 5)
+  return <section className="recent-activity-card"><div className="analytics-card-heading"><div><span className="section-kicker">WORKSPACE</span><h2>Recent activity</h2></div><span className="chart-caption">{canSeeAudit && logs.length ? 'Audit log' : 'Recent records'}</span></div>{events.length ? <div className="recent-activity-list">{events.map((event) => <div className="recent-activity-row" key={event.id}><span className="activity-marker"><Icon name="chart" size={15}/></span><span className="activity-description"><strong>{event.label}</strong><small>{event.detail}</small></span><time dateTime={event.date}>{dateTimeLabel(event.date)}</time></div>)}</div> : <p className="analytics-empty activity-empty">No dated activity is available yet.</p>}</section>
 }
 
 function ReportsPanel({ assets, inventory, requests, maintenance }) {
